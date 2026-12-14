@@ -16,7 +16,8 @@ from vqc import landscape, train_classifier
 IST = timezone(timedelta(hours=5, minutes=30))
 BUILD_START = datetime(2026, 12, 14, 8, 0, tzinfo=IST)
 BUILD_END = datetime(2026, 12, 14, 12, 0, tzinfo=IST)  # our own 4-hour coding target
-GRID = 30
+GRID = 20  # 30 looked the same but cost 2.5x more circuits
+V_QUBITS = 4  # the VQC panel has its own fixed size, so the qubit slider above does not retrain it
 LIM = (-0.3, np.pi + 0.3)
 COLORS = ["#d95f02", "#1b9e77"]
 
@@ -169,14 +170,14 @@ st.write("A VQC is a circuit whose rotation angles are knobs. We turn the knobs 
 t1, t2 = st.columns(2)
 v_layers = t1.slider("Ansatz layers (circuit depth)", 1, 4, 2)
 v_lr = t2.slider("Learning rate", 0.01, 0.3, 0.1, 0.01)
-res = train_vqc(dataset, noise, n_qubits, v_layers, v_lr)
+res = train_vqc(dataset, noise, V_QUBITS, v_layers, v_lr)
 pl = load_plateau()
 
 a, b = st.columns(2)
 with a:
     fig, ax = plt.subplots(figsize=(5.2, 3.6))
     ax.plot(range(1, len(res["losses"]) + 1), res["losses"], color=COLORS[1], lw=2)
-    ax.set(xlabel="epoch", ylabel="loss (squared error)", title=f"VQC classifier: {n_qubits} qubits, {v_layers} layers")
+    ax.set(xlabel="epoch", ylabel="loss (squared error)", title=f"VQC classifier: {V_QUBITS} qubits, {v_layers} layers")
     st.pyplot(fig)
     st.metric("Test accuracy", f"{res['test_acc']:.0%}", f"train {res['train_acc']:.0%}", delta_color="off")
 with b:
@@ -189,7 +190,8 @@ with b:
     st.pyplot(fig)
 
 st.markdown("""
-**Left:** the VQC classifier from the sliders above. Each epoch the optimiser nudges every angle
+**Left:** a 4-qubit VQC classifier trained on the same data (its layer and learning-rate sliders
+are just above). Each epoch the optimiser nudges every angle
 a little, and the loss drops: the circuit is learning. The gradients it follows are computed
 exactly by the *parameter-shift rule*: run the circuit twice with one angle nudged forward and
 backward, and the difference is the slope.
