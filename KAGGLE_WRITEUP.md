@@ -13,6 +13,10 @@ the two catches that matter in practice: real devices only give noisy counts, an
 trainable circuits can stop learning. This app lets a newcomer move every knob themselves and
 see each idea happen, with every picture computed by real quantum circuits.
 
+## How it works
+
+![Project workflow: data in, three tracks (QSVM, VQC, barren plateau), and delivery](https://raw.githubusercontent.com/theva1011/Gladiators-/main/workflow.png)
+
 ## What the learner does
 
 1. **Same data, two ways to separate it.** A classical RBF SVM and a quantum-kernel SVM (QSVM)
