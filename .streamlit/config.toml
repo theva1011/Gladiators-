@@ -1,0 +1,11 @@
+[theme]
+base = "light"
+primaryColor = "#BE5CA9"
+backgroundColor = "#EADADA"
+secondaryBackgroundColor = "#F6EEEE"
+textColor = "#2E222E"
+borderColor = "#D9C2CC"
+baseRadius = "14px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter Tight:https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&display=swap"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap"

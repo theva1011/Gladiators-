@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 import numpy as np
 import streamlit as st
 from sklearn.datasets import make_circles, make_moons
@@ -16,9 +17,34 @@ GRID = 20  # 30 looked the same but cost 2.5x more circuits
 EPOCHS = 30  # the loss flattens by about epoch 15
 V_QUBITS = 4  # the VQC panel has its own fixed size, so the qubit slider above does not retrain it
 LIM = (-0.3, np.pi + 0.3)
-COLORS = ["#d95f02", "#1b9e77"]
+# Vibrant Sunset palette
+PLUM, MAGENTA, ORCHID, BLUSH, INK = "#4D3A4D", "#BE5CA9", "#D59CC5", "#EADADA", "#2E222E"
+COLORS = [PLUM, MAGENTA]  # class 0, class 1
+SUNSET = LinearSegmentedColormap.from_list("sunset", [PLUM, MAGENTA, ORCHID, "#FBF4F7"])  # dark = low
+
+plt.rcParams.update({
+    "figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
+    "text.color": INK, "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK,
+    "axes.edgecolor": "#D9C2CC", "axes.spines.top": False, "axes.spines.right": False,
+    "axes.titlesize": 11, "axes.titleweight": "bold", "axes.titlelocation": "left",
+    "axes.titlecolor": PLUM, "axes.labelsize": 9, "legend.frameon": False,
+})
 
 st.set_page_config(page_title="Quantum kernels, visually", layout="wide")
+st.markdown(f"""<style>
+h1, h2, h3 {{ color: {PLUM}; letter-spacing: -0.02em; }}
+[data-testid="stMetric"] {{
+  background: #fff; border: 1px solid #D9C2CC; border-radius: 14px; padding: 14px 18px;
+  box-shadow: 0 1px 2px rgba(77,58,77,.06), 0 10px 24px -14px rgba(77,58,77,.28);
+}}
+[data-testid="stMetricValue"] {{ font-family: "JetBrains Mono", monospace; color: {PLUM}; }}
+[data-testid="stImage"] img {{ border-radius: 12px; border: 1px solid #D9C2CC; }}
+.stButton button {{ background: {PLUM}; color: #fff; border: 0; font-weight: 600; transition: background .2s; }}
+.stButton button:hover {{ background: #9A4489; color: #fff; }}
+.stButton button:focus-visible {{ outline: 3px solid {ORCHID}; outline-offset: 2px; }}
+[data-testid="stSidebar"] {{ background: #F6EEEE; border-right: 1px solid #D9C2CC; }}
+::selection {{ background: {ORCHID}; color: {INK}; }}
+</style>""", unsafe_allow_html=True)
 
 
 # ---------- data and models ----------
@@ -54,11 +80,11 @@ def fit_all(dataset, noise, n_qubits, depth):
 
 def boundary_plot(r, Z, title):
     fig, ax = plt.subplots(figsize=(4.6, 4.2))
-    ax.contourf(r["xx"], r["yy"], Z, levels=[-1e9, 0, 1e9], colors=COLORS, alpha=0.18)
-    ax.contour(r["xx"], r["yy"], Z, levels=[0], colors="k", linewidths=1.5)
+    ax.contourf(r["xx"], r["yy"], Z, levels=[-1e9, 0, 1e9], colors=["#EAE0EA", "#F8E2F2"])  # light tints of the class colours
+    ax.contour(r["xx"], r["yy"], Z, levels=[0], colors=INK, linewidths=1.5)
     for c in (0, 1):
         ax.scatter(*r["Xtr"][r["ytr"] == c].T, c=COLORS[c], s=28, label=f"class {c} (train)")
-        ax.scatter(*r["Xte"][r["yte"] == c].T, c=COLORS[c], s=44, marker="^", edgecolors="k",
+        ax.scatter(*r["Xte"][r["yte"] == c].T, c=COLORS[c], s=44, marker="^", edgecolors="white", linewidths=0.8,
                    label=f"class {c} (test)")
     ax.set(title=title, xlim=LIM, ylim=LIM, xticks=[], yticks=[])
     ax.legend(fontsize=6, loc="lower right")
@@ -68,7 +94,7 @@ def boundary_plot(r, Z, title):
 def kernel_heatmap(r):
     order = np.argsort(r["ytr"])
     fig, ax = plt.subplots(figsize=(4.6, 4.2))
-    im = ax.imshow(r["Ktr"][np.ix_(order, order)], cmap="viridis", vmin=0, vmax=1)
+    im = ax.imshow(r["Ktr"][np.ix_(order, order)], cmap=SUNSET, vmin=0, vmax=1)
     ax.set(title="Quantum kernel matrix (points sorted by class)", xticks=[], yticks=[])
     fig.colorbar(im, ax=ax, fraction=0.046, label="similarity (0 to 1)")
     return fig
@@ -83,18 +109,17 @@ def kernel_pca(K, k=3):
     return v[:, top] * np.sqrt(np.maximum(w[top], 0))
 
 
-def lifted_plot(r, P, azim):
-    fig = plt.figure(figsize=(9, 4.2))
-    ax1 = fig.add_subplot(1, 2, 1)
-    ax2 = fig.add_subplot(1, 2, 2, projection="3d")
-    for c in (0, 1):
-        m = r["ytr"] == c
-        ax1.scatter(*r["Xtr"][m].T, c=COLORS[c], s=30)
-        ax2.scatter(*P[m].T, c=COLORS[c], s=30)
-    ax1.set(title="Your data: 2 features", xticks=[], yticks=[])
-    ax2.set(title="Quantum feature space (3 of its directions)", xticks=[], yticks=[], zticks=[])
-    ax2.view_init(elev=20, azim=azim)
-    return fig
+LIFT_HTML = Path(__file__).with_name("lift.html").read_text(encoding="utf-8")
+
+
+def lift_view(r, P):
+    """three.js: the real training points start flat (2 features), then move to their kernel-PCA coordinates."""
+    flat = (r["Xtr"] - np.pi / 2) / (np.pi / 2) * 1.6
+    lifted = P / (np.abs(P).max() + 1e-9) * 1.6
+    data = dict(flat=flat.round(4).tolist(), lifted=lifted.round(4).tolist(), y=r["ytr"].tolist(),
+                colors=COLORS)
+    st.iframe(LIFT_HTML.replace("__DATA__", json.dumps(data)), height=470,
+              alt="3-D view: training points lifted from 2 features into the quantum feature space")
 
 
 def loss_fig(losses, epochs=EPOCHS):
@@ -163,20 +188,19 @@ st.caption("Note: your 2 data features are repeated across qubits when you use m
 # Hilbert-space view
 st.subheader("Inside the quantum feature space")
 P = kernel_pca(r["Ktr"])
-azim = st.slider("Rotate the 3-D view", 0, 360, 40, 10)
-st.pyplot(lifted_plot(r, P, azim))
+lift_view(r, P)
 lin2 = SVC(kernel="linear").fit(r["Xtr"], r["ytr"]).score(r["Xtr"], r["ytr"])
 m1, m2 = st.columns(2)
 m1.metric("Straight line, 2 features", f"{lin2:.0%}", "train accuracy", delta_color="off")
 # a QSVM is a flat cut in the full quantum feature space, so its train accuracy is that number
 m2.metric("Flat cut, full quantum space", f"{r['acc_q'][1]:.0%}", "train accuracy", delta_color="off")
 st.markdown("""
-**Left:** your data as it really is. The two classes are tangled, so no straight line splits them.
+**At the start:** your data as it really is, flat on the page. The two classes are tangled, so no straight line splits them.
 
-**Right:** the same training points, placed where the quantum circuit puts them. The full space has
+**After the lift:** the same training points move to where the quantum circuit puts them. The full space has
 far too many directions to draw, so we show only the 3 directions that matter most (a method
 called *kernel PCA*). That is a shadow of the real space, so the colours may overlap here even
-when they separate in the full space. Drag the rotate slider to look from other angles.
+when they separate in the full space. Drag the 3-D view to look from other angles, or press *Replay the lift*.
 
 The two numbers above are the real test, both measured on the training points. The first is the
 best straight cut on your 2 features. The second is a flat cut in the *full* quantum feature
@@ -228,7 +252,7 @@ with a:
     st.metric("Test accuracy", f"{res['test_acc']:.0%}", f"train {res['train_acc']:.0%}", delta_color="off")
 with b:
     fig, ax = plt.subplots(figsize=(5.2, 3.6))
-    for n, col in zip(("2", "6", "10"), ("#1b9e77", "#7570b3", "#d95f02")):
+    for n, col in zip(("2", "6", "10"), (PLUM, MAGENTA, ORCHID)):
         ax.plot(pl["training"][n], color=col, lw=2, label=f"{n} qubits")
     ax.set(xlabel="step", ylabel="cost (1 = stuck at the start)", ylim=(0, 1.05),
            title="Same training recipe, more qubits: it stalls")
@@ -262,9 +286,9 @@ k1, k2 = st.columns(2)
 with k1:
     fig, ax = plt.subplots(figsize=(5.2, 4.0))
     im = ax.imshow(st.session_state.vsurface, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi],
-                   cmap="magma", interpolation="bilinear")
-    ax.plot(a0, b0, "*", color="cyan", ms=14, label="where training ended")
-    ax.plot(ang1, ang2, "o", color="white", mec="k", ms=10, label="your angles")
+                   cmap=SUNSET, interpolation="bilinear")
+    ax.plot(a0, b0, "*", color="white", mec=INK, ms=16, label="where training ended")
+    ax.plot(ang1, ang2, "o", color=MAGENTA, mec="white", mew=2, ms=11, label="your angles")
     ax.set(xlabel="angle 1", ylabel="angle 2", title="Loss as you turn the two knobs")
     ax.legend(fontsize=7, loc="upper right")
     fig.colorbar(im, ax=ax, label="loss")
@@ -274,7 +298,7 @@ with k2:
     st.metric("Loss at your angles", f"{loss_you:.2f}", f"trained: {res['losses'][-1]:.2f}", delta_color="off")
     st.markdown("""
 Every dot on this map is one setting of the two knobs, and the colour is the loss. Dark means
-a low loss (good). The cyan star is where training ended, so it sits in a dark valley. Slide the
+a low loss (good). The white star is where training ended, so it sits in a dark valley. Slide the
 two angles away from it and watch the loss climb. That valley is the **minimum** that training
 looks for. We picked the two angles that change the loss the most; all the other circuit angles
 are held at their trained values. Note the map repeats every 2 pi, because an angle that goes
@@ -291,8 +315,8 @@ q = pl["qubits"]
 a, b = st.columns(2)
 with a:
     fig, ax = plt.subplots(figsize=(5.2, 3.8))
-    ax.semilogy(q, pl["variance"]["global"][str(pl_layers)], "o-", color=COLORS[0], lw=2, label="global cost (all qubits)")
-    ax.semilogy(q, pl["variance"]["local"][str(pl_layers)], "s--", color=COLORS[1], lw=2, label="local cost (one qubit)")
+    ax.semilogy(q, pl["variance"]["global"][str(pl_layers)], "o-", color=MAGENTA, lw=2.2, label="global cost (all qubits)")
+    ax.semilogy(q, pl["variance"]["local"][str(pl_layers)], "s--", color=PLUM, lw=2.2, label="local cost (one qubit)")
     ax.set(xlabel="number of qubits", ylabel="variance of the gradient (log scale)",
            title="Gradient variance vs qubits (50 random starts each)", xticks=q)
     ax.legend()
@@ -304,18 +328,18 @@ with b:
 
     Z = get_landscape(land_q)
     fig, ax = plt.subplots(figsize=(5.2, 3.8))
-    im = ax.imshow(Z, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi], cmap="magma", vmin=0, vmax=1)
+    im = ax.imshow(Z, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi], cmap=SUNSET, vmin=0, vmax=1)
     ax.set(xlabel="angle 1", ylabel="angle 2", title=f"Cost landscape, {land_q} qubits (global cost)")
     fig.colorbar(im, ax=ax, label="cost")
     st.pyplot(fig)
 
 st.markdown("""
 **Left:** we start the circuit's angles at random 50 times, measure one slope each time, and plot
-how much those slopes vary. The y-axis is logarithmic. The orange line (global cost) drops by
+how much those slopes vary. The y-axis is logarithmic. The magenta line (global cost) drops by
 orders of magnitude as qubits grow: with more qubits the slope is almost always about zero, so
 the optimiser has nothing to follow. This is the quantum version of **vanishing gradients** in
-deep networks. The green line (cost on one qubit only) also falls, but far more slowly: about a
-few hundred times from 2 to 10 qubits, against about a hundred thousand times for the orange line.
+deep networks. The dark plum line (cost on one qubit only) also falls, but far more slowly: about a
+few hundred times from 2 to 10 qubits, against about a hundred thousand times for the magenta line.
 Changing the layer count shifts the lines only a little in this range.
 
 **Right:** the cost as two angles change. With few qubits you see hills and valleys, and a

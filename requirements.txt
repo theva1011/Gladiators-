@@ -1,5 +1,5 @@
 pennylane
-streamlit
+streamlit==1.68.0
 scikit-learn
 matplotlib
 numpy
