@@ -110,6 +110,14 @@ def kernel_pca(K, k=3):
 
 
 LIFT_HTML = Path(__file__).with_name("lift.html").read_text(encoding="utf-8")
+SURFACE_HTML = Path(__file__).with_name("surface.html").read_text(encoding="utf-8")
+
+
+def surface_view(Z, lo, hi, title, scene_id, star=None, you=None, ball=False, alt=""):
+    """three.js surface of a loss grid Z[angle2, angle1] over 0..2pi; height and colour are the loss."""
+    data = dict(Z=np.asarray(Z).round(5).tolist(), lo=lo, hi=hi, title=title, id=scene_id,
+                star=star, you=you, ball=ball)
+    st.iframe(SURFACE_HTML.replace("__DATA__", json.dumps(data)), height=430, alt=alt)
 
 
 def lift_view(r, P):
@@ -284,21 +292,16 @@ ang2 = s2.slider(f"Angle 2 (qubit {q2}, layer {l2 + 1})", 0.0, 6.28, round(b0, 2
 loss_you = cost_at(w_tr, Xtr_v, ytr_v, V_QUBITS, v_layers, knobs, ang1, ang2)
 k1, k2 = st.columns(2)
 with k1:
-    fig, ax = plt.subplots(figsize=(5.2, 4.0))
-    im = ax.imshow(st.session_state.vsurface, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi],
-                   cmap=SUNSET, interpolation="bilinear")
-    ax.plot(a0, b0, "*", color="white", mec=INK, ms=16, label="where training ended")
-    ax.plot(ang1, ang2, "o", color=MAGENTA, mec="white", mew=2, ms=11, label="your angles")
-    ax.set(xlabel="angle 1", ylabel="angle 2", title="Loss as you turn the two knobs")
-    ax.legend(fontsize=7, loc="upper right")
-    fig.colorbar(im, ax=ax, label="loss")
-    st.pyplot(fig)
-    plt.close(fig)
+    V = st.session_state.vsurface
+    surface_view(V, float(V.min()), float(V.max()), "Loss as you turn the two knobs", "knobs",
+                 star=[a0, b0], you=[ang1, ang2],
+                 alt="3-D loss surface over the two angles, with the trained point and your angles marked")
 with k2:
     st.metric("Loss at your angles", f"{loss_you:.2f}", f"trained: {res['losses'][-1]:.2f}", delta_color="off")
     st.markdown("""
-Every dot on this map is one setting of the two knobs, and the colour is the loss. Dark means
-a low loss (good). The white star is where training ended, so it sits in a dark valley. Slide the
+Every point on this surface is one setting of the two knobs; its height and colour are the loss.
+Low and dark means a low loss (good). The white ball is where training ended, so it sits in a dark
+valley. Drag the surface to look around it. Slide the
 two angles away from it and watch the loss climb. That valley is the **minimum** that training
 looks for. We picked the two angles that change the loss the most; all the other circuit angles
 are held at their trained values. Note the map repeats every 2 pi, because an angle that goes
@@ -326,12 +329,10 @@ with b:
     def get_landscape(n):
         return landscape(n)
 
-    Z = get_landscape(land_q)
-    fig, ax = plt.subplots(figsize=(5.2, 3.8))
-    im = ax.imshow(Z, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi], cmap=SUNSET, vmin=0, vmax=1)
-    ax.set(xlabel="angle 1", ylabel="angle 2", title=f"Cost landscape, {land_q} qubits (global cost)")
-    fig.colorbar(im, ax=ax, label="cost")
-    st.pyplot(fig)
+    # fixed 0..1 height scale, so the flattening as qubits grow is visible
+    surface_view(get_landscape(land_q), 0.0, 1.0, f"Cost landscape, {land_q} qubits (global cost)",
+                 "landscape", ball=True,
+                 alt=f"3-D cost landscape for {land_q} qubits with a ball rolling downhill")
 
 st.markdown("""
 **Left:** we start the circuit's angles at random 50 times, measure one slope each time, and plot
@@ -342,9 +343,12 @@ deep networks. The dark plum line (cost on one qubit only) also falls, but far m
 few hundred times from 2 to 10 qubits, against about a hundred thousand times for the magenta line.
 Changing the layer count shifts the lines only a little in this range.
 
-**Right:** the cost as two angles change. With few qubits you see hills and valleys, and a
-**global minimum** (dark) that an optimiser can find. Drag the qubit slider up: the picture fades
-to one flat colour. There is nowhere to roll downhill, so training stalls.
+**Right:** the cost as two angles change, as a 3-D surface. With few qubits you see hills and
+valleys, and a **global minimum** (dark) that an optimiser can find. The pink ball is plain
+gradient descent on this surface: it rolls downhill along the slope, and restarts from a random
+spot every few seconds. Drag the qubit slider up: the surface sinks to one flat sheet, the slope
+readout drops towards zero, and the ball stops moving. There is nowhere to roll downhill, so
+training stalls.
 
 **Takeaway:** more qubits and deeper circuits are not automatically better. Choosing a
 local cost, shallow circuits, or a smart starting point keeps the landscape trainable.

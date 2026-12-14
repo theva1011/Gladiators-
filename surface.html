@@ -1,0 +1,77 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'Inter',sans-serif;background:transparent}
+#stage{position:relative;height:420px;background:#fff;border:1px solid #D9C2CC;border-radius:14px;overflow:hidden;
+ box-shadow:0 1px 2px rgba(77,58,77,.06),0 10px 24px -14px rgba(77,58,77,.28)}
+canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}
+.title{position:absolute;left:16px;top:14px;font-weight:600;font-size:14px;color:#4D3A4D;background:#F3E3EC;padding:7px 12px;border-radius:999px}
+.read{position:absolute;right:14px;top:12px;display:flex;gap:8px}
+.read div{background:#fff;border:1px solid #D9C2CC;border-radius:10px;padding:6px 10px;font-size:12px;color:#6E5A6E}
+.read b{display:block;font:500 16px 'JetBrains Mono',monospace;color:#4D3A4D}
+.hint{position:absolute;left:16px;bottom:12px;font-size:13px;color:#6E5A6E}
+.key{position:absolute;left:16px;bottom:34px;flex-wrap:wrap;font-size:13px;color:#2E222E;display:flex;gap:14px;align-items:center}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.err{position:absolute;inset:0;display:none;place-items:center;color:#6E5A6E;font-size:14px}
+</style></head><body>
+<div id="stage">
+ <div class="title" id="title"></div>
+ <div class="read" id="read"></div>
+ <div class="hint">Drag to look around</div>
+ <div class="key" id="key"></div>
+ <div class="err" id="err">The 3-D view needs WebGL and could not start in this browser.</div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const D=__DATA__;
+// Z[b][a]: rows are angle 2, columns angle 1, both spanning 0..2pi
+const Z=D.Z,ny=Z.length,nx=Z[0].length,TAU=Math.PI*2,S=4,H=1.5;
+document.getElementById('title').textContent=D.title;
+const key=document.getElementById('key'),read=document.getElementById('read');
+if(D.star)key.innerHTML+='<span><i style="background:#fff;border:2px solid #2E222E"></i>where training ended</span>';
+if(D.you)key.innerHTML+='<span><i style="background:#BE5CA9"></i>your angles</span>';
+if(D.ball)key.innerHTML+='<span><i style="background:#BE5CA9"></i>optimiser (rolls downhill)</span>';
+const st=document.getElementById('stage');
+let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){document.getElementById('err').style.display='grid';throw e}
+r.setPixelRatio(devicePixelRatio);st.prepend(r.domElement);
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(36,1,.1,60);
+const fit=()=>{r.setSize(st.clientWidth,st.clientHeight);cam.aspect=st.clientWidth/st.clientHeight;cam.updateProjectionMatrix()};fit();addEventListener('resize',fit);
+const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.enableZoom=false;ctl.target.set(0,.4,0);
+// keep the camera where the user left it when Streamlit redraws this frame
+let saved=null;try{saved=JSON.parse(sessionStorage.getItem('cam-'+D.id))}catch(e){}
+const far=st.clientWidth<st.clientHeight*1.2?1.45:1;cam.position.set(...(saved||[4.6*far,3.6*far,4.8*far]));
+ctl.addEventListener('end',()=>{try{sessionStorage.setItem('cam-'+D.id,JSON.stringify(cam.position.toArray()))}catch(e){}});
+s.add(new THREE.HemisphereLight(0xffffff,0xEADADA,1.7));const sun=new THREE.DirectionalLight(0xffffff,1.3);sun.position.set(3,6,2);s.add(sun);
+const norm=v=>Math.min(Math.max((v-D.lo)/(D.hi-D.lo),0),1);
+const val=(a,b)=>{ // bilinear lookup in angle units, wrapping (the map repeats every 2pi)
+ const fx=((a%TAU+TAU)%TAU)/TAU*(nx-1),fy=((b%TAU+TAU)%TAU)/TAU*(ny-1);
+ const x0=Math.floor(fx),y0=Math.floor(fy),x1=Math.min(x0+1,nx-1),y1=Math.min(y0+1,ny-1),tx=fx-x0,ty=fy-y0;
+ return (Z[y0][x0]*(1-tx)+Z[y0][x1]*tx)*(1-ty)+(Z[y1][x0]*(1-tx)+Z[y1][x1]*tx)*ty};
+const pos=(a,b,lift=0)=>new THREE.Vector3(a/TAU*S-S/2,norm(val(a,b))*H+lift,b/TAU*S-S/2);
+const geo=new THREE.PlaneGeometry(S,S,nx-1,ny-1);geo.rotateX(-Math.PI/2);
+const P=geo.attributes.position,col=new Float32Array(P.count*3);
+const ramp=[new THREE.Color('#4D3A4D'),new THREE.Color('#BE5CA9'),new THREE.Color('#D59CC5'),new THREE.Color('#FBF4F7')],c=new THREE.Color();
+for(let i=0;i<P.count;i++){const ix=i%nx,iy=Math.floor(i/nx),t=norm(Z[iy][ix]);P.setY(i,t*H);
+ const k=Math.min(Math.floor(t*3),2);c.copy(ramp[k]).lerp(ramp[k+1],t*3-k);col.set([c.r,c.g,c.b],i*3)}
+geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.computeVertexNormals();
+s.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
+s.add(new THREE.LineSegments(new THREE.WireframeGeometry(geo),new THREE.LineBasicMaterial({color:0x4D3A4D,transparent:true,opacity:.1})));
+const base=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(S,0,S)),new THREE.LineBasicMaterial({color:0xD9C2CC}));s.add(base);
+const dot=(color,rad,ring)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(rad,24,16),new THREE.MeshStandardMaterial({color,roughness:.35}));
+ if(ring){const o=new THREE.Mesh(new THREE.SphereGeometry(rad*1.25,24,16),new THREE.MeshBasicMaterial({color:ring,side:THREE.BackSide}));m.add(o)}s.add(m);return m};
+if(D.star){const m=dot(0xffffff,.09,0x2E222E);m.position.copy(pos(...D.star,.09))}
+if(D.you){const m=dot(0xBE5CA9,.09,0xffffff);m.position.copy(pos(...D.you,.2))}
+let ball,ba,bb,t0;const reset=()=>{ba=Math.random()*TAU;bb=Math.random()*TAU;t0=performance.now()};
+if(D.ball){ball=dot(0xBE5CA9,.09,0xffffff);reset();read.innerHTML='<div>slope<b id="g">0</b></div><div>cost<b id="c">0</b></div>'}
+const g=document.getElementById('g'),cc=document.getElementById('c');
+(function loop(){requestAnimationFrame(loop);
+ if(ball){const e=1e-3,ga=(val(ba+e,bb)-val(ba-e,bb))/(2*e),gb=(val(ba,bb+e)-val(ba,bb-e))/(2*e);
+  ba-=.06*ga;bb-=.06*gb;ball.position.copy(pos(ba,bb,.09));
+  g.textContent=Math.hypot(ga,gb).toExponential(1);cc.textContent=val(ba,bb).toFixed(3);
+  if(performance.now()-t0>7000)reset()}
+ ctl.update();r.render(s,cam)})();
+</script></body></html>
