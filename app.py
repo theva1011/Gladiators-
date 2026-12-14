@@ -1,6 +1,14 @@
+import importlib
 import io
 import json
+import sys
 from pathlib import Path
+
+# Streamlit Cloud reruns app.py after a git pull but keeps the old copies of our own modules in
+# memory, so a new function in them raises ImportError until a reboot. Reload them each run.
+for _mod in ("qkernel", "qstate", "vqc"):
+    if _mod in sys.modules:
+        importlib.reload(sys.modules[_mod])
 
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
