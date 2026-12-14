@@ -19,9 +19,9 @@ Classical machine learning can struggle when data is not separable by a straight
 
 - **Panel 1, boundaries.** Left: SVM with the RBF kernel. Middle: QSVM. Right: the kernel table, sorted by class. Test accuracy is on points the model never saw (30 of 100, fixed random seed).
 - **Sliders.** Qubits (2 to 6) and feature-map layers (1 to 3) rebuild the kernel. Results are cached so moving an unrelated slider does not recompute.
-- **Feature-space view (under panel 1).** Left: the 2-feature data. Right: the same training points in 3 directions of the quantum feature space, found by kernel PCA, with a rotate slider. Two numbers below compare the best straight line on the 2 features against a flat cut in the full quantum space (which is what the QSVM makes). On moons that is 86% against 94%; on circles 59% against 94%. Say that the 3D picture is only a shadow: on moons the 3 directions alone do not separate the classes (a flat plane on just those 3 scored 86%, no better than a line), so the honest comparison is the full-space number.
-- **Panel 2, VQC training.** A VQC is a circuit with trainable angles. Left: the loss is drawn live, epoch by epoch, while it trains (30 epochs, 4 qubits, 1 to 3 layers); changing the layers or learning rate, or pressing the button, trains again from a new random start. Below it, two sliders turn the two ansatz angles that change the loss most, with a loss map and a live loss readout. Right: same recipe on a different task at 2, 6 and 10 qubits. 2 qubits solves it, 6 qubits crawls for about 50 steps then drops, 10 qubits stays at about 1.0.
-- **Panel 3, barren plateau.** Left: variance of one gradient over 50 random starts, log axis. Right: a cost landscape that is hilly at 2 qubits and flat at 10.
+- **Feature-space view (under panel 1), 3-D.** An interactive three.js scene. The real training points start flat on a grid (their 2 features), then glide to their positions in 3 directions of the quantum feature space, found by kernel PCA from the same kernel table. Drag to look around; *Replay the lift* runs it again. It redraws when you change dataset, noise, qubits or depth. Say that the glide itself is only an animation between the two real positions: the in-between frames are not quantum states. Two numbers below compare the best straight line on the 2 features against a flat cut in the full quantum space (which is what the QSVM makes). On moons that is 86% against 94%; on circles 59% against 94%. Say that the 3D picture is only a shadow: on moons the 3 directions alone do not separate the classes (a flat plane on just those 3 scored 86%, no better than a line), so the honest comparison is the full-space number.
+- **Panel 2, VQC training.** A VQC is a circuit with trainable angles. Left: the loss is drawn live, epoch by epoch, while it trains (30 epochs, 4 qubits, 1 to 3 layers); changing the layers or learning rate, or pressing the button, trains again from a new random start. Below it, two sliders turn the two ansatz angles that change the loss most. The loss over those two angles is a 3-D surface (height and colour are the loss, 12 x 12 grid of real circuit evaluations): a white ball marks where training ended, a pink ball marks your angles, and you can drag to look around. The *Loss at your angles* number is computed exactly by the circuit, not read off the grid. Right: same recipe on a different task at 2, 6 and 10 qubits. 2 qubits solves it, 6 qubits crawls for about 50 steps then drops, 10 qubits stays at about 1.0.
+- **Panel 3, barren plateau.** Left: variance of one gradient over 50 random starts, log axis. Right: the cost landscape as a 3-D terrain (21 x 21 grid of real circuit evaluations, height fixed to 0..1 so the flattening shows). A pink ball runs plain gradient descent on that terrain and restarts every 7 seconds, with live *slope* and *cost* readouts. At 2 qubits it is hilly and the ball rolls (slope about 0.1); at 10 qubits it is a flat sheet, the slope reads about 1e-3 or less, and the ball barely moves.
 
 ## Numbers you can quote
 
@@ -39,6 +39,7 @@ Classical machine learning can struggle when data is not separable by a straight
 - **Barren-plateau sweep is precomputed** (`plateau.json`, made by `precompute_plateau.py`) because 10 qubits is too slow to run live. Settings: random angles, 50 samples per point, layers 2, 4 and 6.
 - **Why not 1 layer?** With one layer the weight we measure cannot influence the measured qubit, so its gradient is exactly zero. That cannot be drawn on a log axis, so the layer choices start at 2.
 - **The plateau demo uses plain gradient descent, not Adam.** Adam rescales tiny gradients and would hide the plateau. The classifier in panel 2 uses Adam.
+- **The 3-D views are drawn in the browser with three.js** (loaded from a CDN, so they need internet and WebGL; without WebGL a message says so). The surfaces are real circuit results on a grid; the rolling ball in panel 3 is gradient descent on that sampled grid (smoothed between grid points), a picture of what the optimiser sees, not a re-run of the circuit.
 - **The cost in the classifier** is squared error between the circuit's output (a number from -1 to 1) and the labels -1 or +1.
 
 ## Likely questions
@@ -48,6 +49,8 @@ Classical machine learning can struggle when data is not separable by a straight
 - *Why is the kernel diagonal 1 and why compute only i < j?* A state overlaps itself fully, and the table is symmetric, so half the circuits are unnecessary.
 - *Is this a real barren plateau?* It is the standard demonstration: random starts, a layered circuit (`StronglyEntanglingLayers`), and the variance of a gradient shrinking as qubits grow. It is a demonstration, not new research.
 - *How do you avoid a barren plateau?* Use a cost on few qubits, shallow circuits, or a smarter starting point than random.
+- *Are the 3-D views real or just animation?* The points and surfaces are computed by the quantum circuits (kernel PCA of the kernel table, and loss values on a grid of angles). Only the motion between positions, the camera and the rolling ball are visual. The ball follows the slope of the real sampled surface.
+- *Why three.js and not matplotlib 3-D?* Judges can rotate the views and watch the optimiser move; a static 3-D plot hides depth. The flat 2-D charts are kept where a log axis or a curve reads more clearly.
 - *Did you write this yourselves?* All code was written during the event window on 14 Dec 2026, and the commit history shows the order. Say plainly that an AI coding assistant helped write it, and be ready to explain every part.
 
 ## Where to look in the code
@@ -55,4 +58,6 @@ Classical machine learning can struggle when data is not separable by a straight
 - `qkernel.py`: the feature map, the forward-and-backward circuit, the kernel table.
 - `vqc.py`: the VQC classifier, gradient variance, landscape.
 - `app.py`: the page and the teaching text.
+- `lift.html`, `surface.html`: the three.js 3-D views; `app.py` fills in the real data.
+- `.streamlit/config.toml`: the colour palette and fonts.
 - `test_qkernel.py`: run `python test_qkernel.py` to show the kernel checks pass.
