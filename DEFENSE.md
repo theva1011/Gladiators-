@@ -39,7 +39,6 @@ Classical machine learning can struggle when data is not separable by a straight
 - **Why not 1 layer?** With one layer the weight we measure cannot influence the measured qubit, so its gradient is exactly zero. That cannot be drawn on a log axis, so the layer choices start at 2.
 - **The plateau demo uses plain gradient descent, not Adam.** Adam rescales tiny gradients and would hide the plateau. The classifier in panel 2 uses Adam.
 - **The cost in the classifier** is squared error between the circuit's output (a number from -1 to 1) and the labels -1 or +1.
-- **The countdown timer** in the sidebar counts to our own 12:00 build target, not the 16:00 deadline.
 
 ## Likely questions
 

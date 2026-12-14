@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -13,31 +12,12 @@ from sklearn.svm import SVC
 from qkernel import kernel_matrix
 from vqc import landscape, train_classifier
 
-IST = timezone(timedelta(hours=5, minutes=30))
-BUILD_START = datetime(2026, 12, 14, 8, 0, tzinfo=IST)
-BUILD_END = datetime(2026, 12, 14, 12, 0, tzinfo=IST)  # our own 4-hour coding target
 GRID = 20  # 30 looked the same but cost 2.5x more circuits
 V_QUBITS = 4  # the VQC panel has its own fixed size, so the qubit slider above does not retrain it
 LIM = (-0.3, np.pi + 0.3)
 COLORS = ["#d95f02", "#1b9e77"]
 
 st.set_page_config(page_title="Quantum kernels, visually", layout="wide")
-
-
-# ---------- build-time countdown (sidebar, ticks every second) ----------
-@st.fragment(run_every=1)
-def countdown():
-    now = datetime.now(IST)
-    left = BUILD_END - now
-    if left.total_seconds() <= 0:
-        st.metric("Coding time left", "00:00:00")
-        st.caption("Build window over.")
-        return
-    h, rem = divmod(int(left.total_seconds()), 3600)
-    st.metric("Coding time left", f"{h:02d}:{rem // 60:02d}:{rem % 60:02d}")
-    total = (BUILD_END - BUILD_START).total_seconds()
-    st.progress(min(max(1 - left.total_seconds() / total, 0.0), 1.0))
-    st.caption("Build target 08:00 to 12:00 IST. Submission closes 16:00.")
 
 
 # ---------- data and models ----------
@@ -95,8 +75,6 @@ def kernel_heatmap(r):
 
 # ---------- page ----------
 with st.sidebar:
-    countdown()
-    st.divider()
     dataset = st.radio("Dataset", ["Moons", "Circles"])
     noise = st.slider("Noise", 0.05, 0.4, 0.15, 0.05)
 
