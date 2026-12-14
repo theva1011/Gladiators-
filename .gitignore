@@ -4,3 +4,4 @@ __pycache__/
 pip.log
 precompute.log
 streamlit.log
+demo_video/
