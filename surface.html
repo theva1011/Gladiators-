@@ -14,6 +14,7 @@ canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}
 .hint{position:absolute;left:16px;bottom:12px;font-size:13px;color:#6E5A6E}
 .key{position:absolute;left:16px;bottom:34px;flex-wrap:wrap;font-size:13px;color:#2E222E;display:flex;gap:14px;align-items:center}
 .key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+@media (max-width:520px){.read{top:72px;left:16px;right:auto}.title{right:16px}}
 .err{position:absolute;inset:0;display:none;place-items:center;color:#6E5A6E;font-size:14px}
 </style></head><body>
 <div id="stage">
@@ -39,12 +40,15 @@ const st=document.getElementById('stage');
 let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){document.getElementById('err').style.display='grid';throw e}
 r.setPixelRatio(devicePixelRatio);st.prepend(r.domElement);
 const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(36,1,.1,60);
-const fit=()=>{r.setSize(st.clientWidth,st.clientHeight);cam.aspect=st.clientWidth/st.clientHeight;cam.updateProjectionMatrix()};fit();addEventListener('resize',fit);
+let saved=null;try{saved=JSON.parse(sessionStorage.getItem('cam-'+D.id))}catch(e){}
+const dir=new THREE.Vector3(4.6,3.6,4.8).normalize();
+// narrow, tall boxes: widen the lens and step back so the whole surface stays in frame
+const fit=()=>{r.setSize(st.clientWidth,st.clientHeight);const a=st.clientWidth/st.clientHeight;cam.aspect=a;cam.fov=a<1?Math.min(70,36/a):36;cam.updateProjectionMatrix();
+ if(!saved)cam.position.copy(dir).multiplyScalar(7.6*Math.max(1,.85/a))};fit();addEventListener('resize',fit);
 const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.enableZoom=false;ctl.target.set(0,.4,0);
 // keep the camera where the user left it when Streamlit redraws this frame
-let saved=null;try{saved=JSON.parse(sessionStorage.getItem('cam-'+D.id))}catch(e){}
-const far=st.clientWidth<st.clientHeight*1.2?1.45:1;cam.position.set(...(saved||[4.6*far,3.6*far,4.8*far]));
-ctl.addEventListener('end',()=>{try{sessionStorage.setItem('cam-'+D.id,JSON.stringify(cam.position.toArray()))}catch(e){}});
+if(saved)cam.position.set(...saved);
+ctl.addEventListener('end',()=>{saved=cam.position.toArray();try{sessionStorage.setItem('cam-'+D.id,JSON.stringify(cam.position.toArray()))}catch(e){}});
 s.add(new THREE.HemisphereLight(0xffffff,0xEADADA,1.7));const sun=new THREE.DirectionalLight(0xffffff,1.3);sun.position.set(3,6,2);s.add(sun);
 const norm=v=>Math.min(Math.max((v-D.lo)/(D.hi-D.lo),0),1);
 const val=(a,b)=>{ // bilinear lookup in angle units, wrapping (the map repeats every 2pi)
