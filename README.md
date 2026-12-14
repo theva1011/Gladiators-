@@ -21,4 +21,11 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Work in progress. Commit history shows the build order.
+## Files
+
+- `qkernel.py`: quantum kernel by the overlap method (forward circuit for A, adjoint for B, probability of all zeros).
+- `vqc.py`: VQC classifier training and the barren-plateau tools (gradient variance, cost landscape).
+- `precompute_plateau.py`: one-off sweep that writes `plateau.json` (the app reads it, nothing heavy runs live).
+- `app.py`: the Streamlit tutorial. `test_qkernel.py`: kernel self-check (`python test_qkernel.py`).
+
+Commit history shows the build order.

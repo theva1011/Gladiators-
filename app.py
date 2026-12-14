@@ -1,4 +1,6 @@
+import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,6 +11,7 @@ from sklearn.preprocessing import MinMaxScaler
 from sklearn.svm import SVC
 
 from qkernel import kernel_matrix
+from vqc import landscape, train_classifier
 
 IST = timezone(timedelta(hours=5, minutes=30))
 BUILD_START = datetime(2026, 12, 14, 8, 0, tzinfo=IST)
@@ -146,3 +149,98 @@ expressive, so the boundary bends more. Notice that bigger is not always better.
 Also switch to *Circles* in the sidebar and raise the noise.
 """)
 st.caption("Note: your 2 data features are repeated across qubits when you use more than 2 qubits.")
+
+
+# ---------- Panel 3: VQC training ----------
+@st.cache_data(show_spinner="Training the circuit...")
+def train_vqc(dataset, noise, n_qubits, layers, lr):
+    Xtr, Xte, ytr, yte = load_data(dataset, noise)
+    return train_classifier(Xtr, ytr, Xte, yte, n_qubits=n_qubits, layers=layers, lr=lr)
+
+
+@st.cache_data
+def load_plateau():
+    return json.loads((Path(__file__).parent / "plateau.json").read_text())
+
+
+st.header("2. Training a variational circuit (VQC): when learning works")
+st.write("A VQC is a circuit whose rotation angles are knobs. We turn the knobs to lower a loss, "
+         "just like training a small neural network.")
+t1, t2 = st.columns(2)
+v_layers = t1.slider("Ansatz layers (circuit depth)", 1, 4, 2)
+v_lr = t2.slider("Learning rate", 0.01, 0.3, 0.1, 0.01)
+res = train_vqc(dataset, noise, n_qubits, v_layers, v_lr)
+pl = load_plateau()
+
+a, b = st.columns(2)
+with a:
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    ax.plot(range(1, len(res["losses"]) + 1), res["losses"], color=COLORS[1], lw=2)
+    ax.set(xlabel="epoch", ylabel="loss (squared error)", title=f"VQC classifier: {n_qubits} qubits, {v_layers} layers")
+    st.pyplot(fig)
+    st.metric("Test accuracy", f"{res['test_acc']:.0%}", f"train {res['train_acc']:.0%}", delta_color="off")
+with b:
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    for n, col in zip(("2", "6", "10"), ("#1b9e77", "#7570b3", "#d95f02")):
+        ax.plot(pl["training"][n], color=col, lw=2, label=f"{n} qubits")
+    ax.set(xlabel="step", ylabel="cost (1 = stuck at the start)", ylim=(0, 1.05),
+           title="Same training recipe, more qubits: it stalls")
+    ax.legend()
+    st.pyplot(fig)
+
+st.markdown("""
+**Left:** the VQC classifier from the sliders above. Each epoch the optimiser nudges every angle
+a little, and the loss drops: the circuit is learning. The gradients it follows are computed
+exactly by the *parameter-shift rule*: run the circuit twice with one angle nudged forward and
+backward, and the difference is the slope.
+
+**Right:** a different task, chosen to expose a problem. We ask a circuit to push the chance of
+reading "all zeros" to 100%, using plain gradient descent, and change only the number of qubits.
+At 2 qubits the cost falls straight to zero. At 10 qubits the line is almost flat. The circuit
+is not broken: the slope itself is almost zero everywhere. That is a **barren plateau**, next.
+""")
+
+# ---------- Panel 4: barren plateau ----------
+st.header("3. Barren plateaus: when the slope vanishes")
+p1, p2 = st.columns(2)
+pl_layers = p1.select_slider("Layers in the sweep", pl["layers"], value=pl["layers"][-1])
+land_q = p2.slider("Qubits for the landscape view", 2, 10, 8)
+q = pl["qubits"]
+
+a, b = st.columns(2)
+with a:
+    fig, ax = plt.subplots(figsize=(5.2, 3.8))
+    ax.semilogy(q, pl["variance"]["global"][str(pl_layers)], "o-", color=COLORS[0], lw=2, label="global cost (all qubits)")
+    ax.semilogy(q, pl["variance"]["local"][str(pl_layers)], "s--", color=COLORS[1], lw=2, label="local cost (one qubit)")
+    ax.set(xlabel="number of qubits", ylabel="variance of the gradient (log scale)",
+           title="Gradient variance vs qubits (50 random starts each)", xticks=q)
+    ax.legend()
+    st.pyplot(fig)
+with b:
+    @st.cache_data(show_spinner="Scanning the cost landscape...")
+    def get_landscape(n):
+        return landscape(n)
+
+    Z = get_landscape(land_q)
+    fig, ax = plt.subplots(figsize=(5.2, 3.8))
+    im = ax.imshow(Z, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi], cmap="magma", vmin=0, vmax=1)
+    ax.set(xlabel="angle 1", ylabel="angle 2", title=f"Cost landscape, {land_q} qubits (global cost)")
+    fig.colorbar(im, ax=ax, label="cost")
+    st.pyplot(fig)
+
+st.markdown("""
+**Left:** we start the circuit's angles at random 50 times, measure one slope each time, and plot
+how much those slopes vary. The y-axis is logarithmic. The orange line (global cost) drops by
+orders of magnitude as qubits grow: with more qubits the slope is almost always about zero, so
+the optimiser has nothing to follow. This is the quantum version of **vanishing gradients** in
+deep networks. The green line (cost on one qubit only) also falls, but far more slowly: about a
+few hundred times from 2 to 10 qubits, against about a hundred thousand times for the orange line.
+Changing the layer count shifts the lines only a little in this range.
+
+**Right:** the cost as two angles change. With few qubits you see hills and valleys, and a
+**global minimum** (dark) that an optimiser can find. Drag the qubit slider up: the picture fades
+to one flat colour. There is nowhere to roll downhill, so training stalls.
+
+**Takeaway:** more qubits and deeper circuits are not automatically better. Choosing a
+local cost, shallow circuits, or a smart starting point keeps the landscape trainable.
+""")
