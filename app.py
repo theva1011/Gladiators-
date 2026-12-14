@@ -196,7 +196,8 @@ backward, and the difference is the slope.
 
 **Right:** a different task, chosen to expose a problem. We ask a circuit to push the chance of
 reading "all zeros" to 100%, using plain gradient descent, and change only the number of qubits.
-At 2 qubits the cost falls straight to zero. At 10 qubits the line is almost flat. The circuit
+At 2 qubits the cost falls straight to zero. At 6 qubits it crawls for about 50 steps before it
+finally drops. At 10 qubits the line is almost flat for the whole run. The circuit
 is not broken: the slope itself is almost zero everywhere. That is a **barren plateau**, next.
 """)
 
@@ -204,7 +205,7 @@ is not broken: the slope itself is almost zero everywhere. That is a **barren pl
 st.header("3. Barren plateaus: when the slope vanishes")
 p1, p2 = st.columns(2)
 pl_layers = p1.select_slider("Layers in the sweep", pl["layers"], value=pl["layers"][-1])
-land_q = p2.slider("Qubits for the landscape view", 2, 10, 8)
+land_q = p2.slider("Qubits for the landscape view", 2, 10, 2)
 q = pl["qubits"]
 
 a, b = st.columns(2)

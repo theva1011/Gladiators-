@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 pip.log
 precompute.log
+streamlit.log
