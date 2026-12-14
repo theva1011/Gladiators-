@@ -10,9 +10,10 @@ from sklearn.preprocessing import MinMaxScaler
 from sklearn.svm import SVC
 
 from qkernel import kernel_matrix
-from vqc import landscape, train_classifier
+from vqc import cost_at, cost_surface, landscape, top_knobs, train_classifier
 
 GRID = 20  # 30 looked the same but cost 2.5x more circuits
+EPOCHS = 30  # the loss flattens by about epoch 15
 V_QUBITS = 4  # the VQC panel has its own fixed size, so the qubit slider above does not retrain it
 LIM = (-0.3, np.pi + 0.3)
 COLORS = ["#d95f02", "#1b9e77"]
@@ -73,6 +74,36 @@ def kernel_heatmap(r):
     return fig
 
 
+def kernel_pca(K, k=3):
+    """Top-k directions of the quantum kernel (kernel PCA): a 3-D shadow of the 2^n-dimensional space."""
+    n = len(K)
+    H = np.eye(n) - 1 / n  # centre the kernel
+    w, v = np.linalg.eigh(H @ K @ H)
+    top = np.argsort(w)[::-1][:k]
+    return v[:, top] * np.sqrt(np.maximum(w[top], 0))
+
+
+def lifted_plot(r, P, azim):
+    fig = plt.figure(figsize=(9, 4.2))
+    ax1 = fig.add_subplot(1, 2, 1)
+    ax2 = fig.add_subplot(1, 2, 2, projection="3d")
+    for c in (0, 1):
+        m = r["ytr"] == c
+        ax1.scatter(*r["Xtr"][m].T, c=COLORS[c], s=30)
+        ax2.scatter(*P[m].T, c=COLORS[c], s=30)
+    ax1.set(title="Your data: 2 features", xticks=[], yticks=[])
+    ax2.set(title="Quantum feature space (3 of its directions)", xticks=[], yticks=[], zticks=[])
+    ax2.view_init(elev=20, azim=azim)
+    return fig
+
+
+def loss_fig(losses, epochs=EPOCHS):
+    fig, ax = plt.subplots(figsize=(5.2, 3.6))
+    ax.plot(range(1, len(losses) + 1), losses, color=COLORS[1], lw=2)
+    ax.set(xlabel="epoch", ylabel="loss (squared error)", xlim=(1, epochs), ylim=(0, max(1.2, losses[0] * 1.05)))
+    return fig
+
+
 # ---------- page ----------
 with st.sidebar:
     dataset = st.radio("Dataset", ["Moons", "Circles"])
@@ -129,14 +160,32 @@ Also switch to *Circles* in the sidebar and raise the noise.
 """)
 st.caption("Note: your 2 data features are repeated across qubits when you use more than 2 qubits.")
 
+# Hilbert-space view
+st.subheader("Inside the quantum feature space")
+P = kernel_pca(r["Ktr"])
+azim = st.slider("Rotate the 3-D view", 0, 360, 40, 10)
+st.pyplot(lifted_plot(r, P, azim))
+lin2 = SVC(kernel="linear").fit(r["Xtr"], r["ytr"]).score(r["Xtr"], r["ytr"])
+m1, m2 = st.columns(2)
+m1.metric("Straight line, 2 features", f"{lin2:.0%}", "train accuracy", delta_color="off")
+# a QSVM is a flat cut in the full quantum feature space, so its train accuracy is that number
+m2.metric("Flat cut, full quantum space", f"{r['acc_q'][1]:.0%}", "train accuracy", delta_color="off")
+st.markdown("""
+**Left:** your data as it really is. The two classes are tangled, so no straight line splits them.
+
+**Right:** the same training points, placed where the quantum circuit puts them. The full space has
+far too many directions to draw, so we show only the 3 directions that matter most (a method
+called *kernel PCA*). That is a shadow of the real space, so the colours may overlap here even
+when they separate in the full space. Drag the rotate slider to look from other angles.
+
+The two numbers above are the real test, both measured on the training points. The first is the
+best straight cut on your 2 features. The second is a flat cut in the *full* quantum feature
+space, which is exactly what the QSVM makes. If the second number is higher, the lift made the
+data easier to separate. Try the *Circles* dataset to see a big jump.
+""")
+
 
 # ---------- Panel 3: VQC training ----------
-@st.cache_data(show_spinner="Training the circuit...")
-def train_vqc(dataset, noise, n_qubits, layers, lr):
-    Xtr, Xte, ytr, yte = load_data(dataset, noise)
-    return train_classifier(Xtr, ytr, Xte, yte, n_qubits=n_qubits, layers=layers, lr=lr)
-
-
 @st.cache_data
 def load_plateau():
     return json.loads((Path(__file__).parent / "plateau.json").read_text())
@@ -146,17 +195,36 @@ st.header("2. Training a variational circuit (VQC): when learning works")
 st.write("A VQC is a circuit whose rotation angles are knobs. We turn the knobs to lower a loss, "
          "just like training a small neural network.")
 t1, t2 = st.columns(2)
-v_layers = t1.slider("Ansatz layers (circuit depth)", 1, 4, 2)
+v_layers = t1.slider("Ansatz layers (circuit depth)", 1, 3, 2)
 v_lr = t2.slider("Learning rate", 0.01, 0.3, 0.1, 0.01)
-res = train_vqc(dataset, noise, V_QUBITS, v_layers, v_lr)
 pl = load_plateau()
+if st.button("Train again from a new random start"):
+    st.session_state.seed = st.session_state.get("seed", 0) + 1
+seed = st.session_state.get("seed", 0)
+vkey = (dataset, noise, v_layers, v_lr, seed)
+Xtr_v, Xte_v, ytr_v, yte_v = load_data(dataset, noise)
 
 a, b = st.columns(2)
 with a:
-    fig, ax = plt.subplots(figsize=(5.2, 3.6))
-    ax.plot(range(1, len(res["losses"]) + 1), res["losses"], color=COLORS[1], lw=2)
-    ax.set(xlabel="epoch", ylabel="loss (squared error)", title=f"VQC classifier: {V_QUBITS} qubits, {v_layers} layers")
-    st.pyplot(fig)
+    st.markdown(f"**VQC classifier: {V_QUBITS} qubits, {v_layers} layers.** Watch the loss fall:")
+    slot = st.empty()
+    if st.session_state.get("vkey") != vkey:  # new settings: train now, drawing every epoch
+
+        def live(losses):
+            if len(losses) % 2 == 0:
+                fig = loss_fig(losses)
+                slot.pyplot(fig)
+                plt.close(fig)
+
+        res = train_classifier(Xtr_v, ytr_v, Xte_v, yte_v, n_qubits=V_QUBITS, layers=v_layers,
+                               lr=v_lr, seed=seed, epochs=EPOCHS, callback=live)
+        knobs = top_knobs(res["weights"], Xtr_v, ytr_v, V_QUBITS, v_layers)
+        surface = cost_surface(res["weights"], Xtr_v, ytr_v, V_QUBITS, v_layers, knobs)
+        st.session_state.update(vkey=vkey, vres=res, vsurface=surface, vknobs=knobs)
+    res = st.session_state.vres
+    fig = loss_fig(res["losses"])
+    slot.pyplot(fig)
+    plt.close(fig)
     st.metric("Test accuracy", f"{res['test_acc']:.0%}", f"train {res['train_acc']:.0%}", delta_color="off")
 with b:
     fig, ax = plt.subplots(figsize=(5.2, 3.6))
@@ -168,9 +236,9 @@ with b:
     st.pyplot(fig)
 
 st.markdown("""
-**Left:** a 4-qubit VQC classifier trained on the same data (its layer and learning-rate sliders
-are just above). Each epoch the optimiser nudges every angle
-a little, and the loss drops: the circuit is learning. The gradients it follows are computed
+**Left:** a 4-qubit VQC classifier trained on the same data, drawn live while it trains. Change
+the layers or learning rate (or press the button) and it trains again in front of you. Each epoch
+the optimiser nudges every angle a little, and the loss drops: the circuit is learning. The gradients it follows are computed
 exactly by the *parameter-shift rule*: run the circuit twice with one angle nudged forward and
 backward, and the difference is the slope.
 
@@ -179,6 +247,38 @@ reading "all zeros" to 100%, using plain gradient descent, and change only the n
 At 2 qubits the cost falls straight to zero. At 6 qubits it crawls for about 50 steps before it
 finally drops. At 10 qubits the line is almost flat for the whole run. The circuit
 is not broken: the slope itself is almost zero everywhere. That is a **barren plateau**, next.
+""")
+
+st.subheader("Turn two of the circuit's knobs yourself")
+w_tr = res["weights"]
+knobs = st.session_state.vknobs  # the two angles that change the loss the most
+(l1, q1), (l2, q2) = knobs
+a0, b0 = float(w_tr[l1, q1, 1] % (2 * np.pi)), float(w_tr[l2, q2, 1] % (2 * np.pi))
+s1, s2 = st.columns(2)
+ang1 = s1.slider(f"Angle 1 (qubit {q1}, layer {l1 + 1})", 0.0, 6.28, round(a0, 2), 0.05, key=f"a1{vkey}")
+ang2 = s2.slider(f"Angle 2 (qubit {q2}, layer {l2 + 1})", 0.0, 6.28, round(b0, 2), 0.05, key=f"a2{vkey}")
+loss_you = cost_at(w_tr, Xtr_v, ytr_v, V_QUBITS, v_layers, knobs, ang1, ang2)
+k1, k2 = st.columns(2)
+with k1:
+    fig, ax = plt.subplots(figsize=(5.2, 4.0))
+    im = ax.imshow(st.session_state.vsurface, origin="lower", extent=[0, 2 * np.pi, 0, 2 * np.pi],
+                   cmap="magma", interpolation="bilinear")
+    ax.plot(a0, b0, "*", color="cyan", ms=14, label="where training ended")
+    ax.plot(ang1, ang2, "o", color="white", mec="k", ms=10, label="your angles")
+    ax.set(xlabel="angle 1", ylabel="angle 2", title="Loss as you turn the two knobs")
+    ax.legend(fontsize=7, loc="upper right")
+    fig.colorbar(im, ax=ax, label="loss")
+    st.pyplot(fig)
+    plt.close(fig)
+with k2:
+    st.metric("Loss at your angles", f"{loss_you:.2f}", f"trained: {res['losses'][-1]:.2f}", delta_color="off")
+    st.markdown("""
+Every dot on this map is one setting of the two knobs, and the colour is the loss. Dark means
+a low loss (good). The cyan star is where training ended, so it sits in a dark valley. Slide the
+two angles away from it and watch the loss climb. That valley is the **minimum** that training
+looks for. We picked the two angles that change the loss the most; all the other circuit angles
+are held at their trained values. Note the map repeats every 2 pi, because an angle that goes
+all the way round is back where it started.
 """)
 
 # ---------- Panel 4: barren plateau ----------
