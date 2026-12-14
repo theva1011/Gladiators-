@@ -1,0 +1,5 @@
+pennylane
+streamlit
+scikit-learn
+matplotlib
+numpy
