@@ -6,9 +6,9 @@
 body{font-family:'Inter',sans-serif;background:transparent}
 #stage{position:relative;height:460px;background:#fff;border:1px solid #D9C2CC;border-radius:14px;overflow:hidden;
  box-shadow:0 1px 2px rgba(77,58,77,.06),0 10px 24px -14px rgba(77,58,77,.28)}
-canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}
+canvas{display:block;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 2v19l5-5 3.5 7 3-1.4-3.4-6.8H18z' fill='%23000' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2,default}
 .phase{position:absolute;left:16px;top:14px;font-weight:600;font-size:14px;color:#4D3A4D;background:#F3E3EC;padding:7px 12px;border-radius:999px;transition:opacity .3s}
-button{position:absolute;right:14px;top:12px;font:600 14px 'Inter',sans-serif;background:#4D3A4D;color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;transition:background .2s}
+button{position:absolute;right:14px;top:12px;display:inline-flex;align-items:center;gap:8px;font:600 14px 'Inter',sans-serif;background:#4D3A4D;color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;transition:background .2s}
 button:hover{background:#9A4489}button:focus-visible{outline:3px solid #D59CC5;outline-offset:2px}
 .hint{position:absolute;left:16px;bottom:12px;font-size:13px;color:#6E5A6E}
 .key{position:absolute;right:16px;bottom:12px;font-size:13px;color:#2E222E;display:flex;gap:14px}
@@ -17,7 +17,7 @@ button:hover{background:#9A4489}button:focus-visible{outline:3px solid #D59CC5;o
 </style></head><body>
 <div id="stage">
  <div class="phase" id="ph">Your data: 2 features</div>
- <button id="b">Replay the lift</button>
+ <button id="b"><svg width='12' height='12' viewBox='0 0 12 12' aria-hidden='true'><path d='M2 1l9 5-9 5z' fill='currentColor'/></svg><span>Play the lift</span></button>
  <div class="hint">Drag to look around</div>
  <div class="key"><span><i id="k0"></i>class 0</span><span><i id="k1"></i>class 1</span></div>
  <div class="err" id="err">The 3-D view needs WebGL and could not start in this browser.</div>
@@ -41,11 +41,13 @@ const pts=D.y.map((c,i)=>{const m=new THREE.Mesh(sg,mats[c]);s.add(m);
  m.userData={a:new THREE.Vector3(D.flat[i][0],-1.65,D.flat[i][1]),b:new THREE.Vector3(D.lifted[i][0],D.lifted[i][1],D.lifted[i][2])};return m});
 const ease=t=>1-Math.pow(1-Math.min(Math.max(t,0),1),4);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let t0=performance.now()-(reduce?1e5:0);document.getElementById('b').onclick=()=>t0=performance.now();
+// waits at the flat start until the user presses Play
+let t0=null;const btn=document.getElementById('b');
+btn.onclick=()=>{t0=performance.now()-(reduce?1e5:0);btn.querySelector('span').textContent='Replay the lift'};
 const ph=document.getElementById('ph');let last='';
-(function loop(){requestAnimationFrame(loop);const t=(performance.now()-t0)/1000,u=ease((t-1)/2.4);
+(function loop(){requestAnimationFrame(loop);const t=t0===null?0:(performance.now()-t0)/1000,u=ease((t-1)/2.4);
  pts.forEach(p=>p.position.lerpVectors(p.userData.a,p.userData.b,u));
- const lab=t<1?'Your data: 2 features':t<3.4?'Feature map: lifting into quantum space':'Quantum feature space (3 of its directions)';
+ const lab=t0===null?'Your data: 2 features. Press Play to lift it':t<1?'Your data: 2 features':t<3.4?'Feature map: lifting into quantum space':'Quantum feature space (3 of its directions)';
  if(lab!==last){ph.textContent=lab;last=lab}
  ctl.update();r.render(s,cam)})();
 </script></body></html>

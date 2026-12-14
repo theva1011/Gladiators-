@@ -6,7 +6,10 @@
 body{font-family:'Inter',sans-serif;background:transparent}
 #stage{position:relative;height:420px;background:#fff;border:1px solid #D9C2CC;border-radius:14px;overflow:hidden;
  box-shadow:0 1px 2px rgba(77,58,77,.06),0 10px 24px -14px rgba(77,58,77,.28)}
-canvas{display:block;cursor:grab}canvas:active{cursor:grabbing}
+canvas{display:block;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 2v19l5-5 3.5 7 3-1.4-3.4-6.8H18z' fill='%23000' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2,default}
+button{position:absolute;right:14px;bottom:10px;display:inline-flex;align-items:center;gap:8px;font:600 14px 'Inter',sans-serif;background:#4D3A4D;color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;transition:background .2s}
+.has-btn .key{bottom:58px}
+button:hover{background:#9A4489}button:focus-visible{outline:3px solid #D59CC5;outline-offset:2px}
 .title{position:absolute;left:16px;top:14px;font-weight:600;font-size:14px;color:#4D3A4D;background:#F3E3EC;padding:7px 12px;border-radius:999px}
 .read{position:absolute;right:14px;top:12px;display:flex;gap:8px}
 .read div{background:#fff;border:1px solid #D9C2CC;border-radius:10px;padding:6px 10px;font-size:12px;color:#6E5A6E}
@@ -70,12 +73,15 @@ const dot=(color,rad,ring)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(rad
 if(D.star){const m=dot(0xffffff,.09,0x2E222E);m.position.copy(pos(...D.star,.09))}
 if(D.you){const m=dot(0xBE5CA9,.09,0xffffff);m.position.copy(pos(...D.you,.2))}
 let ball,ba,bb,t0;const reset=()=>{ba=Math.random()*TAU;bb=Math.random()*TAU;t0=performance.now()};
-if(D.ball){ball=dot(0xBE5CA9,.09,0xffffff);reset();read.innerHTML='<div>slope<b id="g">0</b></div><div>cost<b id="c">0</b></div>'}
+let playing=false;const PLAY="<svg width='12' height='12' viewBox='0 0 12 12' aria-hidden='true'><path d='M2 1l9 5-9 5z' fill='currentColor'/></svg>",PAUSE="<svg width='12' height='12' viewBox='0 0 12 12' aria-hidden='true'><path d='M2 1h3v10H2zM7 1h3v10H7z' fill='currentColor'/></svg>";
+if(D.ball){ball=dot(0xBE5CA9,.09,0xffffff);reset();
+ const b=document.createElement('button');const show=()=>b.innerHTML=playing?PAUSE+'<span>Pause</span>':PLAY+'<span>Play</span>';show();
+ b.onclick=()=>{playing=!playing;if(playing)t0=performance.now();show()};st.appendChild(b);st.classList.add('has-btn');read.innerHTML='<div>slope<b id="g">0</b></div><div>cost<b id="c">0</b></div>'}
 const g=document.getElementById('g'),cc=document.getElementById('c');
 (function loop(){requestAnimationFrame(loop);
  if(ball){const e=1e-3,ga=(val(ba+e,bb)-val(ba-e,bb))/(2*e),gb=(val(ba,bb+e)-val(ba,bb-e))/(2*e);
-  ba-=.06*ga;bb-=.06*gb;ball.position.copy(pos(ba,bb,.09));
+  if(playing){ba-=.06*ga;bb-=.06*gb}ball.position.copy(pos(ba,bb,.09));
   g.textContent=Math.hypot(ga,gb).toExponential(1);cc.textContent=val(ba,bb).toFixed(3);
-  if(performance.now()-t0>7000)reset()}
+  if(playing&&performance.now()-t0>7000)reset()}
  ctl.update();r.render(s,cam)})();
 </script></body></html>

@@ -203,12 +203,14 @@ m1.metric("Straight line, 2 features", f"{lin2:.0%}", "train accuracy", delta_co
 # a QSVM is a flat cut in the full quantum feature space, so its train accuracy is that number
 m2.metric("Flat cut, full quantum space", f"{r['acc_q'][1]:.0%}", "train accuracy", delta_color="off")
 st.markdown("""
+Press *Play the lift* to start.
+
 **At the start:** your data as it really is, flat on the page. The two classes are tangled, so no straight line splits them.
 
 **After the lift:** the same training points move to where the quantum circuit puts them. The full space has
 far too many directions to draw, so we show only the 3 directions that matter most (a method
 called *kernel PCA*). That is a shadow of the real space, so the colours may overlap here even
-when they separate in the full space. Drag the 3-D view to look from other angles, or press *Replay the lift*.
+when they separate in the full space. Drag the 3-D view to look from other angles, or press *Replay the lift* to run it again.
 
 The two numbers above are the real test, both measured on the training points. The first is the
 best straight cut on your 2 features. The second is a flat cut in the *full* quantum feature
@@ -344,9 +346,9 @@ few hundred times from 2 to 10 qubits, against about a hundred thousand times fo
 Changing the layer count shifts the lines only a little in this range.
 
 **Right:** the cost as two angles change, as a 3-D surface. With few qubits you see hills and
-valleys, and a **global minimum** (dark) that an optimiser can find. The pink ball is plain
-gradient descent on this surface: it rolls downhill along the slope, and restarts from a random
-spot every few seconds. Drag the qubit slider up: the surface sinks to one flat sheet, the slope
+valleys, and a **global minimum** (dark) that an optimiser can find. Press *Play*: the pink ball is plain
+gradient descent on this surface. It rolls downhill along the slope, and restarts from a random
+spot every few seconds; *Pause* stops it. Drag the qubit slider up: the surface sinks to one flat sheet, the slope
 readout drops towards zero, and the ball stops moving. There is nowhere to roll downhill, so
 training stalls.
 
