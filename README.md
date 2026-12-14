@@ -1,3 +1,11 @@
+---
+title: Quantum Kernels Visually
+emoji: 🔬
+sdk: streamlit
+app_file: app.py
+pinned: false
+---
+
 # Quantum-Learn-A-Thon: QSVM and Barren Plateau Tutorial
 
 **Event:** Quantum-Learn-A-Thon, SCOPE VIT Chennai x Tech Researchers Club (sponsor: Intrino). Round 1, 14 Dec 2026.
