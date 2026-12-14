@@ -63,3 +63,34 @@ def kernel_matrix(XA, XB=None, n_qubits=4, depth=2):
     B = tile_features(XB, n_qubits)
     i, j = np.meshgrid(range(len(A)), range(len(B)), indexing="ij")
     return _overlaps(circuit, A[i.ravel()], B[j.ravel()]).reshape(len(A), len(B))
+
+
+def gate_count(n_qubits, depth):
+    """Gates in one kernel circuit: per layer one Ry and one CNOT per qubit, run forward and backward."""
+    return 2 * depth * 2 * n_qubits
+
+
+def measure_kernel(K, n_qubits, depth, p_noise=0.0, shots=None, seed=0, symmetric=False):
+    """What a real device would report instead of the exact kernel.
+
+    Noise: a simple *global depolarizing* model. Each gate works with probability (1 - p);
+    otherwise the qubits are scrambled to the fully mixed state, where every bitstring has
+    chance 1/2^n. After G gates: P(all zeros) = (1-p)^G * K + (1 - (1-p)^G) / 2^n.
+    shortcut: real hardware noise is local and gate-specific; this global model keeps the
+    main effect (kernel values shrink towards 1/2^n) and is the usual first approximation.
+
+    Shots: the device runs the circuit `shots` times and counts all-zeros outcomes, so the
+    estimate is Binomial(shots, P) / shots. shots=None means exact probabilities.
+    """
+    keep = (1 - p_noise) ** gate_count(n_qubits, depth)
+    P = keep * np.asarray(K) + (1 - keep) / 2 ** n_qubits
+    if not shots:
+        return P
+    rng = np.random.default_rng(seed)
+    if not symmetric:
+        return rng.binomial(shots, P) / shots
+    i, j = np.triu_indices(len(P))  # sample each pair once, then mirror
+    S = np.empty_like(P)
+    S[i, j] = rng.binomial(shots, P[i, j]) / shots
+    S[j, i] = S[i, j]
+    return S

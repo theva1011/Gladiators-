@@ -1,0 +1,64 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'Inter',sans-serif;background:transparent}
+#stage{position:relative;height:330px;background:#fff;border:1px solid #D9C2CC;border-radius:14px;overflow:hidden;
+ box-shadow:0 1px 2px rgba(77,58,77,.06),0 10px 24px -14px rgba(77,58,77,.28)}
+canvas{display:block;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M3 2v19l5-5 3.5 7 3-1.4-3.4-6.8H18z' fill='%23000' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2,default}
+.title{position:absolute;left:16px;top:14px;font-weight:600;font-size:14px;color:#4D3A4D;background:#F3E3EC;padding:7px 12px;border-radius:999px}
+.lab{position:absolute;transform:translateX(-50%);text-align:center;font-size:12px;color:#2E222E;white-space:nowrap}
+.lab b{display:block;font:500 12px 'JetBrains Mono',monospace;color:#6E5A6E}
+.hint{position:absolute;left:16px;bottom:10px;font-size:12px;color:#6E5A6E}
+.err{position:absolute;inset:0;display:none;place-items:center;color:#6E5A6E;font-size:14px}
+</style></head><body>
+<div id="stage">
+ <div class="title" id="title"></div>
+ <div class="hint">Up = |0⟩, down = |1⟩. A shorter arrow means that qubit is entangled with the others. Drag to turn.</div>
+ <div class="err" id="err">The 3-D view needs WebGL and could not start in this browser.</div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const D=__DATA__,n=D.vecs.length,GAP=2.7;
+document.getElementById('title').textContent=D.title;
+const st=document.getElementById('stage');
+let r;try{r=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch(e){document.getElementById('err').style.display='grid';throw e}
+r.setPixelRatio(devicePixelRatio);st.prepend(r.domElement);
+const s=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.1,100);
+const span=(n-1)*GAP+2.6;
+const fit=()=>{r.setSize(st.clientWidth,st.clientHeight);cam.aspect=st.clientWidth/st.clientHeight;cam.updateProjectionMatrix();
+ const d=Math.max(span/2/Math.tan(THREE.MathUtils.degToRad(15))/cam.aspect,4.2)*1.08;cam.position.set(0,d*.32,d)};
+const ctl=new OrbitControls(cam,r.domElement);ctl.enableDamping=true;ctl.enableZoom=false;ctl.enablePan=false;
+fit();addEventListener('resize',fit);
+s.add(new THREE.HemisphereLight(0xffffff,0xEADADA,2));
+// Bloch (x,y,z) -> three.js (y, z, x): z is up, x points at the viewer
+const toV=v=>new THREE.Vector3(v[1],v[2],v[0]);
+const arrows=[],labs=[],tips=[];
+for(let i=0;i<n;i++){
+ const g=new THREE.Group();g.position.x=(i-(n-1)/2)*GAP;s.add(g);
+ g.add(new THREE.Mesh(new THREE.SphereGeometry(1,40,24),new THREE.MeshBasicMaterial({color:0x4D3A4D,transparent:true,opacity:.05,depthWrite:false})));
+ g.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(1,16,8)),new THREE.LineBasicMaterial({color:0xD9C2CC,transparent:true,opacity:.5})));
+ const eq=new THREE.Line(new THREE.BufferGeometry().setFromPoints(new THREE.EllipseCurve(0,0,1,1).getPoints(64)),new THREE.LineBasicMaterial({color:0xBE5CA9}));eq.rotation.x=Math.PI/2;g.add(eq);
+ g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,-1.2,0),new THREE.Vector3(0,1.2,0)]),new THREE.LineBasicMaterial({color:0x2E222E,transparent:true,opacity:.35})));
+ const a=new THREE.ArrowHelper(new THREE.Vector3(0,1,0),new THREE.Vector3(),1,0x4D3A4D,.2,.12);g.add(a);arrows.push(a);
+ const tip=new THREE.Mesh(new THREE.SphereGeometry(.09,16,12),new THREE.MeshBasicMaterial({color:0xBE5CA9}));g.add(tip);tips.push(tip);
+ const l=document.createElement('div');l.className='lab';st.appendChild(l);labs.push(l);
+}
+// animate from the arrows shown last time (kept in this browser tab) to the new ones
+let prev=null;try{prev=JSON.parse(sessionStorage.getItem('bloch-'+n))}catch(e){}
+try{sessionStorage.setItem('bloch-'+n,JSON.stringify(D.vecs))}catch(e){}
+const from=(prev||D.vecs).map(toV),to=D.vecs.map(toV),t0=performance.now();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease=t=>1-Math.pow(1-Math.min(Math.max(t,0),1),3),tmp=new THREE.Vector3(),pv=new THREE.Vector3();
+(function loop(){requestAnimationFrame(loop);const u=reduce?1:ease((performance.now()-t0)/900);
+ for(let i=0;i<n;i++){tmp.lerpVectors(from[i],to[i],u);const len=tmp.length();
+  if(len>1e-3){arrows[i].visible=true;arrows[i].setDirection(tmp.clone().normalize());arrows[i].setLength(len,Math.min(.2,len*.5),Math.min(.12,len*.3))}else arrows[i].visible=false;
+  tips[i].position.copy(tmp);
+  pv.set((i-(n-1)/2)*GAP,-1.35,0).project(cam);
+  labs[i].style.left=((pv.x+1)/2*st.clientWidth)+'px';labs[i].style.top=((1-pv.y)/2*st.clientHeight)+'px';
+  labs[i].innerHTML='qubit '+i+'<b>r = '+len.toFixed(2)+'</b>'}
+ ctl.update();r.render(s,cam)})();
+</script></body></html>
